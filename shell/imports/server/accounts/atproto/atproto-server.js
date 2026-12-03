@@ -11,6 +11,7 @@ import { AtprotoLoginAttempts } from "./attempts.mjs";
 const attempts = new AtprotoLoginAttempts({ random: () => randomBytes(32).toString("base64url") });
 const metadataPath = "/atproto-client-metadata.json";
 const callbackPath = "/atproto-oauth-callback";
+const bindPath = "/atproto-bind-browser";
 const origin = new URL(Meteor.absoluteUrl()).origin;
 const metadata = {
   client_id: origin + metadataPath,
@@ -62,10 +63,14 @@ export async function atprotoSafeFetch(input, init) {
   if (body && body.byteLength > 256 * 1024) throw new Error("ATProto request too large");
   return withSsrfSafeFetch(globalDb, url.href, {
     method: request.method, headers: request.headers, body,
-    signal: request.signal, redirect: "manual", timeoutMs: 15000,
+    signal: request.signal, redirect: "manual", timeoutMs: 15000, allowProxy: false,
   }, async (response) => {
     const redirect = [301, 302, 303, 307, 308].includes(response.status);
-    if (redirect && request.redirect !== "manual") throw new Error("ATProto redirect rejected");
+    if (redirect && (request.redirect !== "manual" ||
+        !["GET", "HEAD"].includes(request.method) || request.headers.has("authorization") ||
+        request.headers.has("dpop") || request.headers.has("cookie"))) {
+      throw new Error("ATProto redirect rejected");
+    }
     const reader = response.body?.getReader();
     const chunks = [];
     let size = 0;
@@ -127,13 +132,16 @@ Meteor.methods({
     }
     const entry = attempts.begin(owner(this));
     try {
-      const url = await createClient(entry).authorize(identifier, { scope: "atproto" });
+      const client = createClient(entry);
+      const identity = await client.oauthResolver.resolveIdentity(identifier);
+      entry.expectedDid = identity.did;
+      const url = await client.authorize(identity.did, { scope: "atproto" });
       if (url.protocol !== "https:") throw new Error("Invalid authorization endpoint");
       // Check the browser destination as well as server fetches. This does not
       // guarantee the browser uses the same DNS answer; review before production.
       await ssrfSafeLookup(globalDb, url.href);
       if (!attempts.find(entry.id, entry.secret, entry.owner)) throw new Error("Expired login");
-      return { id: entry.id, secret: entry.secret, browserSecret: entry.browserSecret, url: url.href };
+      return { id: entry.id, secret: entry.secret, url: url.href };
     } catch {
       entry.clear?.();
       attempts.fail(entry);
@@ -196,10 +204,35 @@ function send(res, status, type, body) {
 
 WebApp.connectHandlers.use(async (req, res, next) => {
   const url = new URL(req.url, origin);
-  if (url.pathname !== metadataPath && url.pathname !== callbackPath) return next();
-  if (!enabled() || req.method !== "GET") {
-    return send(res, 404, "text/plain", "Not available.");
+  if (![metadataPath, callbackPath, bindPath].includes(url.pathname)) return next();
+  if (!enabled()) return send(res, 404, "text/plain", "Not available.");
+  if (url.pathname === bindPath) {
+    // Only the originating shell may bind a browser. No cross-origin form
+    // submissions, query-string secrets, or JavaScript-readable cookie.
+    if (req.method !== "POST" || req.headers.origin !== origin ||
+        req.headers["content-type"] !== "application/json") {
+      return send(res, 403, "text/plain", "Invalid browser binding.");
+    }
+    try {
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > 2048) throw new Error("Oversized browser binding");
+        chunks.push(chunk);
+      }
+      const { id, secret } = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      if (typeof id !== "string" || typeof secret !== "string") throw new Error("Invalid proof");
+      const entry = attempts.bindBrowser(id, secret);
+      if (!entry) throw new Error("Invalid or expired proof");
+      res.setHeader("Set-Cookie", cookieName(entry.id) + "=" + entry.browserSecret +
+          "; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=600");
+      return send(res, 200, "text/plain", "Browser bound.");
+    } catch {
+      return send(res, 403, "text/plain", "Invalid browser binding.");
+    }
   }
+  if (req.method !== "GET") return send(res, 404, "text/plain", "Not available.");
   if (url.pathname === metadataPath) {
     return send(res, 200, "application/json", JSON.stringify(metadata));
   }
@@ -212,16 +245,17 @@ WebApp.connectHandlers.use(async (req, res, next) => {
   const entry = state && attempts.claim(state, candidate => hasBrowserProof(req, candidate));
   if (!entry) return send(res, 400, "text/plain", "Invalid or expired sign-in.");
   res.setHeader("Set-Cookie", cookieName(entry.id) +
-      "=; Path=/; Secure; SameSite=Lax; Max-Age=0");
+      "=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0");
   try {
     const { session } = await entry.client.callback(url.searchParams);
     const did = session.did;
-    if (typeof did !== "string" || !/^did:(?:plc|web):[A-Za-z0-9._:%-]+$/.test(did)) {
+    // Revoke even if the selected identity is not the requested identity.
+    // Login is not a grant of durable PDS access.
+    await session.signOut().catch(() => {});
+    if (typeof did !== "string" || did !== entry.expectedDid ||
+        !/^did:(?:plc|web):[A-Za-z0-9._:%-]+$/.test(did)) {
       throw new Error("Invalid authenticated subject");
     }
-    // Login does not grant ongoing PDS access. Attempt upstream revocation and
-    // discard local token material even if the remote server is unavailable.
-    await session.signOut().catch(() => {});
     entry.clear();
     if (!enabled() || !attempts.complete(entry, did)) throw new Error("Expired login");
     return send(res, 200, "text/plain", "Authentication complete. Return to Sandstorm.");

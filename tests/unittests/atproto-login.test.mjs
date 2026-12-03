@@ -15,6 +15,10 @@ test("callback and login proof are separate and single-use", () => {
   const { attempts } = fixture();
   const entry = attempts.begin("browser");
   attempts.bindState(entry, "state");
+  assert.equal(attempts.bindBrowser(entry.id, "incorrect"), undefined);
+  assert.equal(attempts.claim("state", () => true), undefined);
+  assert.equal(attempts.bindBrowser(entry.id, entry.secret), entry);
+  assert.equal(attempts.bindBrowser(entry.id, entry.secret), undefined);
   assert.equal(attempts.consume(entry.id, entry.secret, "browser"), undefined);
   assert.equal(attempts.claim("state", () => false), undefined);
   assert.equal(attempts.claim("state", candidate => candidate.browserSecret === entry.browserSecret), entry);
@@ -30,6 +34,10 @@ test("expiry rejects a late callback result and releases capacity", () => {
   const { attempts, advance } = fixture();
   const entry = attempts.begin("browser");
   attempts.bindState(entry, "state");
+  assert.equal(attempts.bindBrowser(entry.id, "incorrect"), undefined);
+  assert.equal(attempts.claim("state", () => true), undefined);
+  assert.equal(attempts.bindBrowser(entry.id, entry.secret), entry);
+  assert.equal(attempts.bindBrowser(entry.id, entry.secret), undefined);
   attempts.claim("state", candidate => candidate.browserSecret === entry.browserSecret);
   assert.throws(() => attempts.begin("browser"));
   advance();
@@ -42,6 +50,10 @@ test("callback state cannot be rebound and canceled attempts cannot complete", (
   const { attempts } = fixture();
   const entry = attempts.begin("browser");
   attempts.bindState(entry, "state");
+  assert.equal(attempts.bindBrowser(entry.id, "incorrect"), undefined);
+  assert.equal(attempts.claim("state", () => true), undefined);
+  assert.equal(attempts.bindBrowser(entry.id, entry.secret), entry);
+  assert.equal(attempts.bindBrowser(entry.id, entry.secret), undefined);
   assert.throws(() => attempts.bindState(entry, "other"));
   assert.equal(attempts.claim("state", candidate => candidate.browserSecret === entry.browserSecret), entry);
   attempts.fail(entry);

@@ -498,11 +498,7 @@ Template.atprotoLoginForm.events({
     let attempt;
     const deadline = Date.now() + 10 * 60 * 1000;
     const fail = () => {
-      if (attempt) {
-        document.cookie = "__Host-sandstorm-atproto-" + attempt.id +
-            "=; Path=/; Secure; SameSite=Lax; Max-Age=0";
-        Meteor.call("cancelAtprotoLogin", attempt.id, attempt.secret);
-      }
+      if (attempt) Meteor.call("cancelAtprotoLogin", attempt.id, attempt.secret);
       popup.close();
       instance.busy.set(false);
       if (linkToken && sessionStorage.getItem("linkingCredentialLoginToken") === linkToken) {
@@ -534,15 +530,18 @@ Template.atprotoLoginForm.events({
       });
     };
 
-    Meteor.call("startAtprotoLogin", identifier, (error, result) => {
+    Meteor.call("startAtprotoLogin", identifier, async (error, result) => {
       if (error) return fail();
       attempt = result;
-      // Set the browser-bound proof before leaving the shell origin. Neither
-      // the authorization URL nor the DDP login proof can substitute for it.
-      const browserCookie = "__Host-sandstorm-atproto-" + result.id + "=" + result.browserSecret;
-      document.cookie = browserCookie + "; Path=/; Secure; SameSite=Lax; Max-Age=600";
-      if (!document.cookie.split(";").some(part => part.trim() === browserCookie)) return fail();
       try {
+        const bound = await fetch("/atproto-bind-browser", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: result.id, secret: result.secret }),
+          redirect: "error",
+        });
+        if (!bound.ok) return fail();
         popup.location.replace(result.url);
       } catch {
         return fail();

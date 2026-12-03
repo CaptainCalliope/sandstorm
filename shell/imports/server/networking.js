@@ -265,7 +265,9 @@ async function withSsrfSafeFetch(db, url, init = {}, consume) {
 
   try {
     for (let redirects = 0; redirects <= 5; redirects++) {
-      const safe = await ssrfSafeLookupOrProxy(db, currentUrl);
+      const safe = init.allowProxy === false
+        ? await ssrfSafeLookup(db, currentUrl)
+        : await ssrfSafeLookupOrProxy(db, currentUrl);
       let dispatcher;
       if (safe.proxy) {
         dispatcher = new ProxyAgent(safe.proxy);

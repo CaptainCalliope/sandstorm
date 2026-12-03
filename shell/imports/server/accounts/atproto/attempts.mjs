@@ -46,10 +46,20 @@ export class AtprotoLoginAttempts {
     this.states.set(state, entry);
   }
 
+  bindBrowser(id, secret) {
+    this.sweep();
+    const entry = this.attempts.get(id);
+    if (!entry || entry.secret !== secret || entry.phase !== "pending" ||
+        !entry.state || entry.browserBound) return undefined;
+    entry.browserBound = true;
+    return entry;
+  }
+
   claim(state, verifyBrowser) {
     this.sweep();
     const entry = this.states.get(state);
-    if (!entry || entry.phase !== "pending" || !verifyBrowser(entry)) return undefined;
+    if (!entry || entry.phase !== "pending" || !entry.browserBound ||
+        !verifyBrowser(entry)) return undefined;
     this.states.delete(state);
     entry.phase = "verifying";
     return entry;
