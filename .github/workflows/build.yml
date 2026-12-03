@@ -175,3 +175,19 @@ jobs:
         with:
           name: screenshots
           path: tests/screenshots
+
+      - name: Prepare normal installer download
+        if: success() && github.ref == 'refs/heads/codex/native-atproto-login'
+        run: |
+          mkdir -p installable
+          cp sandstorm-0-fast.tar.xz installable/
+          cp install.sh installable/
+          cd installable
+          sha256sum install.sh sandstorm-0-fast.tar.xz > SHA256SUMS
+      - name: Upload normal installer and bundle
+        if: success() && github.ref == 'refs/heads/codex/native-atproto-login'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sandstorm-atproto-installable
+          path: installable/
+          compression-level: 0

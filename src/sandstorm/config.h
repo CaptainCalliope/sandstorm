@@ -26,6 +26,7 @@ struct Config {
   bool allowDemoAccounts = false;
   bool isTesting = false;
   bool allowDevAccounts = false;
+  bool experimentalAtprotoLogin = false;
   bool hideTroubleshooting = false;
   uint smtpListenPort = 30025;
   kj::Maybe<kj::String> privateKeyPassword = nullptr;
