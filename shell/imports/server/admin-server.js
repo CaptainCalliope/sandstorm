@@ -42,7 +42,7 @@ export function setAdminEmailSenderForTests(sender) {
 }
 
 const publicAdminSettings = [
-  "google", "github", "ldap", "oidc", "saml", "emailToken", "splashUrl", "signupDialog",
+  "google", "github", "ldap", "oidc", "saml", "atproto", "emailToken", "splashUrl", "signupDialog",
   "adminAlert", "adminAlertTime", "adminAlertUrl", "termsUrl",
   "privacyUrl", "appMarketUrl", "appIndexUrl", "appUpdatesEnabled",
   "devAccounts",
@@ -74,6 +74,11 @@ Meteor.methods({
     await checkAuthAsync(this.connection.sandstormDb, this.userId, token);
     check(serviceName, String);
     check(value, Boolean);
+
+    if (serviceName === "atproto" && value &&
+        (!Meteor.settings.public?.experimentalAtprotoLogin || !Meteor.absoluteUrl().startsWith("https://"))) {
+      throw new Meteor.Error(403, "Experimental ATProto login requires explicit opt-in and HTTPS.");
+    }
 
     // Only check configurations for OAuth services.
     const oauthServices = ["google", "github", "oidc"];

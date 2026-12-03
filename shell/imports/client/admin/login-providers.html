@@ -520,3 +520,19 @@
 </div>
 {{/let}}
 </template>
+
+<template name="adminLoginProviderConfigureAtproto">
+{{#modalDialogWithBackdrop onDismiss=onDismiss}}
+  <h2>Experimental ATProto login</h2>
+  <p>Requires a public HTTPS origin and a single shell process. Not for production use.</p>
+  {{#if errorMessage}}<p role="alert">{{errorMessage}}</p>{{/if}}
+  <div class="idp-modal-button-row">
+    {{#if enabled}}
+      <button data-enabled="false">Disable</button>
+    {{else}}
+      <button data-enabled="true">Enable</button>
+    {{/if}}
+    <button class="idp-modal-cancel">Cancel</button>
+  </div>
+{{/modalDialogWithBackdrop}}
+</template>

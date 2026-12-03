@@ -1,0 +1,81 @@
+name: ATProto login validation
+
+on:
+  push:
+    branches: ["codex/native-atproto-login"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lockfile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Resolve shell lockfile
+        working-directory: shell
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Verify lockfile supports clean install
+        working-directory: shell
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Reviewable lockfile delta
+        run: |
+          git diff --stat -- shell/package-lock.json
+          node --input-type=module <<'NODE'
+          import { execFileSync } from "node:child_process";
+          import { readFileSync } from "node:fs";
+          const before = JSON.parse(execFileSync("git", ["show", "HEAD:shell/package-lock.json"], { encoding: "utf8" }));
+          const after = JSON.parse(readFileSync("shell/package-lock.json", "utf8"));
+          for (const k of new Set([...Object.keys(before.packages), ...Object.keys(after.packages)])) {
+            if (JSON.stringify(before.packages[k]) !== JSON.stringify(after.packages[k])) {
+              console.log("LOCK_DELTA " + JSON.stringify([k, after.packages[k] ?? null]));
+            }
+          }
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shell-package-lock
+          path: shell/package-lock.json
+  sdk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: [official, atcute]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Test login attempt registry
+        run: node --test tests/unittests/atproto-login.test.mjs tests/unittests/atproto-safe-fetch.test.mjs
+      - name: Install selected SDK
+        env:
+          SDK: ${{ matrix.sdk }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/atproto-sdk"
+          cd "$RUNNER_TEMP/atproto-sdk"
+          npm init -y
+          if [ "$SDK" = official ]; then
+            npm install --ignore-scripts --no-audit --no-fund @atproto/oauth-client-node@0.5.19
+          else
+            npm install --ignore-scripts --no-audit --no-fund @atcute/oauth-node-client@2.1.0
+          fi
+          npm ls --all --json > dependency-tree.json
+          du -sh node_modules
+      - name: Run deterministic protocol comparison
+        env:
+          SDK: ${{ matrix.sdk }}
+          SDK_DIR: ${{ runner.temp }}/atproto-sdk
+        run: node tests/atproto/sdk-fixture.mjs "$SDK"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sdk-${{ matrix.sdk }}-dependency-tree
+          path: ${{ runner.temp }}/atproto-sdk/dependency-tree.json

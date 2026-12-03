@@ -101,6 +101,7 @@ if (Meteor.isServer) {
         "services.ldap.username": 1,
         "services.ldap.rawAttrs": 1,
 
+        "services.atproto.id": 1,
         "services.oidc.id": 1,
         "services.oidc.email": 1,
         "services.oidc.name": 1,
@@ -223,6 +224,9 @@ SandstormDb.fillInProfileDefaults = function (credential, profile) {
     profile.handle = profile.handle || emailToHandle(services.google.email) ||
         filterHandle(profile.name);
     profile.pronoun = profile.pronoun || GENDERS[services.google.gender] || "neutral";
+  } else if (services.atproto) {
+    profile.name = profile.name || services.atproto.id;
+    profile.handle = profile.handle || filterHandle(services.atproto.id);
   } else if (services.oidc) {
     profile.name = profile.name || services.oidc.name || "Name Unknown";
     profile.handle = profile.handle || emailToHandle(services.oidc.email) ||
@@ -277,6 +281,9 @@ SandstormDb.fillInProfileDefaultsAsync = async function (credential, profile) {
     profile.handle = profile.handle || emailToHandle(services.google.email) ||
         filterHandle(profile.name);
     profile.pronoun = profile.pronoun || GENDERS[services.google.gender] || "neutral";
+  } else if (services.atproto) {
+    profile.name = profile.name || services.atproto.id;
+    profile.handle = profile.handle || filterHandle(services.atproto.id);
   } else if (services.oidc) {
     profile.name = profile.name || services.oidc.name || "Name Unknown";
     profile.handle = profile.handle || emailToHandle(services.oidc.email) ||
@@ -318,6 +325,8 @@ SandstormDb.getIntrinsicName = function (credential, usePrivate) {
     return services.github.username;
   } else if (services.google) {
     return usePrivate ? services.google.email : services.google.name;
+  } else if (services.atproto) {
+    return services.atproto.id;
   } else if (services.oidc) {
     return services.oidc.id;
   } else if (services.email) {

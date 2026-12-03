@@ -265,7 +265,9 @@ async function withSsrfSafeFetch(db, url, init = {}, consume) {
 
   try {
     for (let redirects = 0; redirects <= 5; redirects++) {
-      const safe = await ssrfSafeLookupOrProxy(db, currentUrl);
+      const safe = init.allowProxy === false
+        ? await ssrfSafeLookup(db, currentUrl)
+        : await ssrfSafeLookupOrProxy(db, currentUrl);
       let dispatcher;
       if (safe.proxy) {
         dispatcher = new ProxyAgent(safe.proxy);
@@ -290,8 +292,12 @@ async function withSsrfSafeFetch(db, url, init = {}, consume) {
           signal,
         }, 0);
 
-        if (![301, 302, 303, 307, 308].includes(response.status)) {
+        if (init.redirect === "manual" || ![301, 302, 303, 307, 308].includes(response.status)) {
           return await consume(response);
+        }
+
+        if (init.redirect === "error") {
+          throw new Error("HTTP redirect rejected");
         }
 
         if (redirects === 5) {
@@ -303,7 +309,7 @@ async function withSsrfSafeFetch(db, url, init = {}, consume) {
         await response.body.cancel();
         ({ url: currentUrl, method, headers, body } = redirected);
       } finally {
-        if (response && !response.bodyUsed) {
+        if (response?.body && !response.bodyUsed) {
           await response.body.cancel().catch(() => {});
         }
 
