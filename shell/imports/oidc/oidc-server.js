@@ -34,7 +34,7 @@ const oidcServiceHandler = async ({code, state: _}) => {
     id      : userinfo.id || userinfo.sub,
     username: userinfo.username || userinfo.preferred_username,
     email   : userinfo.email,
-    name    : userinfo.name
+    name    : userinfo.name || userinfo.preferred_username || userinfo.username || userinfo.sub
   };
 
   const serviceData = {
@@ -50,7 +50,7 @@ const oidcServiceHandler = async ({code, state: _}) => {
   }
 
   const profile = {
-    name : userinfo.name,
+    name : meteorUserinfo.name,
     email: userinfo.email
   }
 
@@ -95,6 +95,6 @@ Meteor.methods({
     });
 
     const scope = config.requestPermissions || ["openid", "profile", "email"];
-    return client.authorizationUrl({ scope: scope.join(" "), state });
+    return client.authorizationUrl({ response_type: "code", scope: scope.join(" "), state });
   }
 });

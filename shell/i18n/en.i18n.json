@@ -694,6 +694,7 @@
         "clientSecret": "Client secret:",
         "advanced-explanation": "Some identity providers require configuration of advanced options:",
         "clientAuthMethod": "Client Auth Method:",
+        "requestPermissions": "Scopes (space-separated, must include openid):",
         "saveButton": "Save",
         "enableButton": "Enable",
         "cancelButton": "Cancel",

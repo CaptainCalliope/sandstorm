@@ -643,6 +643,9 @@ Template.adminLoginProviderConfigureOidc.onCreated(function () {
   this.clientId = new ReactiveVar(clientId);
   this.clientSecret = new ReactiveVar(clientSecret);
   this.clientAuthMethod = new ReactiveVar(clientAuthMethod);
+  const requestPermissions = (oidcConfiguration && oidcConfiguration.requestPermissions) ||
+      ["openid", "profile", "email"];
+  this.requestPermissions = new ReactiveVar(requestPermissions.join(" "));
   this.errorMessage = new ReactiveVar(undefined);
   this.formChanged = new ReactiveVar(false);
   this.setAccountSettingCallback = setAccountSettingCallback.bind(this);
@@ -676,6 +679,10 @@ Template.adminLoginProviderConfigureOidc.helpers({
   clientAuthMethod() {
     const instance = Template.instance();
     return instance.clientAuthMethod.get();
+  },
+
+  requestPermissions() {
+    return Template.instance().requestPermissions.get();
   },
 
   isClientSecretBasic(clientAuthMethod) {
@@ -735,6 +742,12 @@ Template.adminLoginProviderConfigureOidc.events({
     instance.formChanged.set(true);
   },
 
+  "input input[name=requestPermissions]"(evt) {
+    const instance = Template.instance();
+    instance.requestPermissions.set(evt.currentTarget.value);
+    instance.formChanged.set(true);
+  },
+
   "change select[name=clientAuthMethod]"(evt) {
     const instance = Template.instance();
     instance.clientAuthMethod.set(evt.currentTarget.value);
@@ -750,6 +763,7 @@ Template.adminLoginProviderConfigureOidc.events({
       secret: instance.clientSecret.get().trim(),
       serverUrl: instance.serverUrl.get().trim(),
       loginStyle: "redirect",
+      requestPermissions: instance.requestPermissions.get().trim().split(/\s+/),
       clientAuthMethod: instance.clientAuthMethod.get().trim()
     };
     // TODO: rework this into a single Meteor method call.

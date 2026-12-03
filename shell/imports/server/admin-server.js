@@ -155,18 +155,22 @@ Meteor.methods({
     check(options, Match.ObjectIncluding({ service: String }));
 
     if (options.service === "oidc" && options.serverUrl) {
-      return Issuer.discover(options.serverUrl).then(function(issuer) {
+      check(options.requestPermissions, Match.Optional([String]));
+      if (options.requestPermissions && !options.requestPermissions.includes("openid")) {
+        throw new Meteor.Error(400, "OpenID Connect scopes must include openid.");
+      }
 
-        // 'Proof Key for Code Exchange' (response_type === 'code') is not yet supported.
-        // An additional code_challenge parameter would have to be added when generating the authorizationUrl.
-        if (issuer.metadata.response_types_supported.indexOf("id_token") === -1) {
-          throw new Meteor.Error(403, "The provided identity server does not support the 'id_token' response type.");
+      return Issuer.discover(options.serverUrl).catch(function (_err) {
+        throw new Meteor.Error(403, "Could not discover an OpenID Connect endpoint at the provided URL.");
+      }).then(function (issuer) {
+        // The shell uses the authorization code flow, not the implicit id_token flow.
+        if (!issuer.metadata.response_types_supported ||
+            !issuer.metadata.response_types_supported.includes("code")) {
+          throw new Meteor.Error(403, "The provided identity server does not support the 'code' response type.");
         }
 
         options.issuer = issuer.metadata;
         ServiceConfiguration.configurations.upsert({ service: options.service }, options);
-      }).catch(function(_err) {
-        throw new Meteor.Error(403, "Could not discover an OpenID Connect endpoint at the provided URL.");
       });
     } else {
       ServiceConfiguration.configurations.upsert({ service: options.service }, options);

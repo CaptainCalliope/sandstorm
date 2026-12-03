@@ -315,7 +315,7 @@ SandstormDb.getVerifiedEmailsForCredential = function (credential) {
       services.google.verified_email) { // jscs:ignore requireCamelCaseOrUpperCaseIdentifiers
     return [{ email: services.google.email, primary: true }];
   } else if (services.oidc) {
-    return [{ email: services.oidc.email, primary: true }];
+    return services.oidc.email ? [{ email: services.oidc.email, primary: true }] : [];
   } else if (services.email) {
     return [{ email: services.email.email, primary: true }];
   } else if (services.github && services.github.emails) {

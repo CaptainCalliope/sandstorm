@@ -362,6 +362,12 @@
     <p>{{_ (con txt "advanced-explanation")}}</p>
     <div class="form-group">
       <label>
+        {{_ (con txt "requestPermissions")}}
+        <input type="text" name="requestPermissions" value="{{requestPermissions}}"/>
+      </label>
+    </div>
+    <div class="form-group">
+      <label>
         {{_ (con txt "clientAuthMethod")}}
         <select name="clientAuthMethod">
           <option selected="{{isClientSecretBasic clientAuthMethod}}" value="client_secret_basic">Client Secret Basic</option>
