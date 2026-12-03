@@ -13,6 +13,7 @@ export class AtprotoLoginAttempts {
   remove(entry) {
     this.attempts.delete(entry.id);
     if (entry.state) this.states.delete(entry.state);
+    entry.clear?.();
   }
 
   sweep() {
@@ -28,7 +29,7 @@ export class AtprotoLoginAttempts {
       throw new Error("Too many pending login attempts");
     }
     const entry = {
-      id: this.random(), secret: this.random(), owner,
+      id: this.random(), secret: this.random(), browserSecret: this.random(), owner,
       expires: this.now() + this.ttl, phase: "pending",
     };
     this.attempts.set(entry.id, entry);
@@ -45,10 +46,10 @@ export class AtprotoLoginAttempts {
     this.states.set(state, entry);
   }
 
-  claim(state) {
+  claim(state, verifyBrowser) {
     this.sweep();
     const entry = this.states.get(state);
-    if (!entry || entry.phase !== "pending") return undefined;
+    if (!entry || entry.phase !== "pending" || !verifyBrowser(entry)) return undefined;
     this.states.delete(state);
     entry.phase = "verifying";
     return entry;

@@ -2,10 +2,10 @@ import { Meteor } from "meteor/meteor";
 import { Accounts } from "meteor/accounts-base";
 import { check } from "meteor/check";
 import { WebApp } from "meteor/webapp";
-import { randomBytes } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { NodeOAuthClient } from "@atproto/oauth-client-node";
 import { globalDb } from "/imports/db-deprecated";
-import { withSsrfSafeFetch } from "/imports/server/networking";
+import { ssrfSafeLookup, withSsrfSafeFetch } from "/imports/server/networking";
 import { AtprotoLoginAttempts } from "./attempts.mjs";
 
 const attempts = new AtprotoLoginAttempts({ random: () => randomBytes(32).toString("base64url") });
@@ -131,9 +131,9 @@ Meteor.methods({
       if (url.protocol !== "https:") throw new Error("Invalid authorization endpoint");
       // Check the browser destination as well as server fetches. This does not
       // guarantee the browser uses the same DNS answer; review before production.
-      const { ssrfSafeLookup } = await import("/imports/server/networking");
       await ssrfSafeLookup(globalDb, url.href);
-      return { id: entry.id, secret: entry.secret, url: url.href };
+      if (!attempts.find(entry.id, entry.secret, entry.owner)) throw new Error("Expired login");
+      return { id: entry.id, secret: entry.secret, browserSecret: entry.browserSecret, url: url.href };
     } catch {
       entry.clear?.();
       attempts.fail(entry);
@@ -169,6 +169,20 @@ Accounts.registerLoginHandler("atproto", async function (request) {
   return Accounts.updateOrCreateUserFromExternalService("atproto", { id: did }, {});
 });
 
+function cookieName(id) {
+  return "__Host-sandstorm-atproto-" + id;
+}
+
+function hasBrowserProof(req, entry) {
+  const prefix = cookieName(entry.id) + "=";
+  const cookies = (req.headers.cookie || "").split(";").map(part => part.trim())
+      .filter(part => part.startsWith(prefix));
+  if (cookies.length !== 1) return false;
+  const actual = Buffer.from(cookies[0].slice(prefix.length));
+  const expected = Buffer.from(entry.browserSecret);
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
 function send(res, status, type, body) {
   res.writeHead(status, {
     "Content-Type": type,
@@ -189,9 +203,16 @@ WebApp.connectHandlers.use(async (req, res, next) => {
   if (url.pathname === metadataPath) {
     return send(res, 200, "application/json", JSON.stringify(metadata));
   }
+  for (const field of ["state", "code", "iss", "error"]) {
+    if (url.searchParams.getAll(field).length > 1) {
+      return send(res, 400, "text/plain", "Invalid sign-in response.");
+    }
+  }
   const state = url.searchParams.get("state");
-  const entry = state && attempts.claim(state);
+  const entry = state && attempts.claim(state, candidate => hasBrowserProof(req, candidate));
   if (!entry) return send(res, 400, "text/plain", "Invalid or expired sign-in.");
+  res.setHeader("Set-Cookie", cookieName(entry.id) +
+      "=; Path=/; Secure; SameSite=Lax; Max-Age=0");
   try {
     const { session } = await entry.client.callback(url.searchParams);
     const did = session.did;

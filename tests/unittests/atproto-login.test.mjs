@@ -16,8 +16,9 @@ test("callback and login proof are separate and single-use", () => {
   const entry = attempts.begin("browser");
   attempts.bindState(entry, "state");
   assert.equal(attempts.consume(entry.id, entry.secret, "browser"), undefined);
-  assert.equal(attempts.claim("state"), entry);
-  assert.equal(attempts.claim("state"), undefined);
+  assert.equal(attempts.claim("state", () => false), undefined);
+  assert.equal(attempts.claim("state", candidate => candidate.browserSecret === entry.browserSecret), entry);
+  assert.equal(attempts.claim("state", candidate => candidate.browserSecret === entry.browserSecret), undefined);
   assert.equal(attempts.complete(entry, "did:plc:test"), true);
   assert.equal(attempts.consume(entry.id, "wrong", "browser"), undefined);
   assert.equal(attempts.consume(entry.id, entry.secret, "another"), undefined);
@@ -29,7 +30,7 @@ test("expiry rejects a late callback result and releases capacity", () => {
   const { attempts, advance } = fixture();
   const entry = attempts.begin("browser");
   attempts.bindState(entry, "state");
-  attempts.claim("state");
+  attempts.claim("state", candidate => candidate.browserSecret === entry.browserSecret);
   assert.throws(() => attempts.begin("browser"));
   advance();
   assert.equal(attempts.complete(entry, "did:plc:test"), false);
@@ -42,7 +43,7 @@ test("callback state cannot be rebound and canceled attempts cannot complete", (
   const entry = attempts.begin("browser");
   attempts.bindState(entry, "state");
   assert.throws(() => attempts.bindState(entry, "other"));
-  assert.equal(attempts.claim("state"), entry);
+  assert.equal(attempts.claim("state", candidate => candidate.browserSecret === entry.browserSecret), entry);
   attempts.fail(entry);
   assert.equal(attempts.complete(entry, "did:plc:test"), false);
 });
