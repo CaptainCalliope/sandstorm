@@ -298,3 +298,15 @@ licenses, included in the LICENSES directory.
     <span class="hline">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span>
   </div>
 </template>
+
+<template name="atprotoLoginForm">
+  <form class="ldap">
+    <label>ATProto handle or DID
+      <input type="text" name="identifier" value="{{loginId}}" required autocomplete="username"
+             autocapitalize="none" spellcheck="false" maxlength="512">
+    </label>
+    <div class="button-box">
+      <button class="login email" disabled="{{busy}}">Sign in with ATProto</button>
+    </div>
+  </form>
+</template>

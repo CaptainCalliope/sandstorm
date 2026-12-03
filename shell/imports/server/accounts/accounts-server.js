@@ -137,6 +137,9 @@ Accounts.onCreateUser(async function (options, user) {
     serviceUserId = user.services.github.id;
   } else if (user.services && "ldap" in user.services) {
     serviceUserId = user.services.ldap.id;
+  } else if (user.services && "atproto" in user.services) {
+    check(user.services.atproto, { id: String });
+    serviceUserId = user.services.atproto.id;
   } else if (user.services && "oidc" in user.services) {
     serviceUserId = user.services.oidc.id;
   } else if (user.services && "saml" in user.services) {

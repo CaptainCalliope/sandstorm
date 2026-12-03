@@ -19,7 +19,7 @@ const idpData = function (configureCallback) {
   const githubEnabled = (githubSetting && githubSetting.value) || false;
   const ldapEnabled = globalDb.getSettingWithFallback("ldap", false);
   const samlEnabled = globalDb.getSettingWithFallback("saml", false);
-  return [
+  const providers = [
     {
       id: "email-token",
       label: TAPi18n.__("admin.identityProviders.providers.emailPassLess"),
@@ -83,6 +83,17 @@ const idpData = function (configureCallback) {
       },
     },
   ];
+  if (Meteor.settings.public?.experimentalAtprotoLogin) {
+    providers.push({
+      id: "atproto",
+      label: "ATProto (experimental)",
+      icon: "/openid.svg",
+      enabled: globalDb.getSettingWithFallback("atproto", false),
+      popupTemplate: "adminLoginProviderConfigureAtproto",
+      onConfigure() { configureCallback("atproto"); },
+    });
+  }
+  return providers;
 };
 
 Template.adminLoginProviderTable.onCreated(function () {
@@ -912,4 +923,23 @@ Template.adminLoginProviderConfigureSaml.events({
     // invoking it, and we need to pass it to modalDialogWithBackdrop
     instance.data.onDismiss()();
   },
+});
+
+Template.adminLoginProviderConfigureAtproto.onCreated(function () {
+  this.errorMessage = new ReactiveVar(undefined);
+  this.setAccountSettingCallback = setAccountSettingCallback.bind(this);
+});
+
+Template.adminLoginProviderConfigureAtproto.helpers({
+  enabled() { return globalDb.getSettingWithFallback("atproto", false); },
+  errorMessage() { return Template.instance().errorMessage.get(); },
+});
+
+Template.adminLoginProviderConfigureAtproto.events({
+  "click button[data-enabled]"(event, instance) {
+    const token = Iron.controller().state.get("token");
+    Meteor.call("setAccountSetting", token, "atproto",
+      event.currentTarget.getAttribute("data-enabled") === "true", instance.setAccountSettingCallback);
+  },
+  "click .idp-modal-cancel"(event, instance) { instance.data.onDismiss()(); },
 });

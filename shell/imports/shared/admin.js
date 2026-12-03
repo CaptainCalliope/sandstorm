@@ -27,7 +27,7 @@ const serverServiceSettings = {};
 if (Meteor.isServer) {
   Meteor.startup(() => {
     globalDb.collections.settings.find({
-      _id: { $in: ["github", "google", "emailToken", "ldap", "oidc"] },
+      _id: { $in: ["github", "google", "emailToken", "ldap", "oidc", "atproto"] },
     }).observeAsync({
       added(doc) {
         serverServiceSettings[doc._id] = !!doc.value;
@@ -141,6 +141,22 @@ Accounts.loginServices.ldap = {
     name: "ldapLoginForm",
     priority: 21, // Put it at the bottom of the list.
   },
+};
+
+Accounts.loginServices.atproto = {
+  isEnabled() {
+    return !!Meteor.settings.public?.experimentalAtprotoLogin && serviceEnabled("atproto");
+  },
+
+  getLoginId(credential) {
+    return credential.services.atproto.id;
+  },
+
+  initiateLogin() {
+    return { form: true };
+  },
+
+  loginTemplate: { name: "atprotoLoginForm", priority: 3 },
 };
 
 Accounts.loginServices.oidc = {

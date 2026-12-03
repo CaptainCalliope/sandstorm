@@ -290,8 +290,12 @@ async function withSsrfSafeFetch(db, url, init = {}, consume) {
           signal,
         }, 0);
 
-        if (![301, 302, 303, 307, 308].includes(response.status)) {
+        if (init.redirect === "manual" || ![301, 302, 303, 307, 308].includes(response.status)) {
           return await consume(response);
+        }
+
+        if (init.redirect === "error") {
+          throw new Error("HTTP redirect rejected");
         }
 
         if (redirects === 5) {
@@ -303,7 +307,7 @@ async function withSsrfSafeFetch(db, url, init = {}, consume) {
         await response.body.cancel();
         ({ url: currentUrl, method, headers, body } = redirected);
       } finally {
-        if (response && !response.bodyUsed) {
+        if (response?.body && !response.bodyUsed) {
           await response.body.cancel().catch(() => {});
         }
 

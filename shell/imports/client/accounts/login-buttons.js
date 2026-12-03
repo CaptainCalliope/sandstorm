@@ -471,3 +471,70 @@ Template.samlLoginForm.events({
     });
   },
 });
+
+Template.atprotoLoginForm.onCreated(function () {
+  this.busy = new ReactiveVar(false);
+});
+
+Template.atprotoLoginForm.helpers({
+  busy() { return Template.instance().busy.get(); },
+});
+
+Template.atprotoLoginForm.events({
+  "submit form"(event, instance) {
+    event.preventDefault();
+    if (instance.busy.get()) return;
+    const popup = window.open("about:blank", "_blank", "popup,width=500,height=700");
+    if (!popup) {
+      loginButtonsSession.errorMessage("Allow popups to sign in with ATProto.");
+      return;
+    }
+
+    popup.opener = null;
+    instance.busy.set(true);
+    loginButtonsSession.resetMessages();
+    const identifier = event.currentTarget.identifier.value.trim();
+    const linkToken = instance.data.linkingNewCredential ? Accounts._storedLoginToken() : null;
+    let attempt;
+    const deadline = Date.now() + 10 * 60 * 1000;
+    const fail = () => {
+      if (attempt) Meteor.call("cancelAtprotoLogin", attempt.id, attempt.secret);
+      popup.close();
+      instance.busy.set(false);
+      if (linkToken && sessionStorage.getItem("linkingCredentialLoginToken") === linkToken) {
+        sessionStorage.removeItem("linkingCredentialLoginToken");
+      }
+      loginButtonsSession.errorMessage("ATProto sign-in did not complete. Please try again.");
+    };
+
+    const poll = () => {
+      if (Date.now() >= deadline) return fail();
+      Meteor.call("atprotoLoginStatus", attempt.id, attempt.secret, (error, status) => {
+        if (error || status === "failed") return fail();
+        if (status !== "ready") {
+          Meteor.setTimeout(poll, 1000);
+          return;
+        }
+
+        if (linkToken) sessionStorage.setItem("linkingCredentialLoginToken", linkToken);
+        Accounts.callLoginMethod({
+          methodArguments: [{ atproto: true, id: attempt.id, secret: attempt.secret }],
+          userCallback(error) {
+            if (error) return fail();
+            popup.close();
+            instance.busy.set(false);
+            loginButtonsSession.closeDropdown();
+            closeLoginOverlays();
+          },
+        });
+      });
+    };
+
+    Meteor.call("startAtprotoLogin", identifier, (error, result) => {
+      if (error) return fail();
+      attempt = result;
+      popup.location.replace(result.url);
+      poll();
+    });
+  },
+});

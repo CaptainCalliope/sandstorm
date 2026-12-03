@@ -68,6 +68,7 @@ import "../imports/oidc/oidc-server";
 import "../imports/server/accounts/credentials/credentials-server";
 import "../imports/server/accounts/email-token/token-server";
 import "../imports/server/accounts/ldap/ldap-server";
+import "../imports/server/accounts/atproto/atproto-server";
 import "../imports/server/accounts/saml/saml-server";
 import "../imports/server/accounts/accounts-server";
 import "../imports/server/accounts/accounts-ui-methods";
