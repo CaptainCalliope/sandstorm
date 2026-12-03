@@ -20,6 +20,9 @@ jobs:
       - name: Resolve shell lockfile
         working-directory: shell
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Verify lockfile supports clean install
+        working-directory: shell
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Reviewable lockfile delta
         run: |
           git diff --stat -- shell/package-lock.json
@@ -51,7 +54,7 @@ jobs:
         with:
           node-version: "22"
       - name: Test login attempt registry
-        run: node --test tests/unittests/atproto-login.test.mjs
+        run: node --test tests/unittests/atproto-login.test.mjs tests/unittests/atproto-safe-fetch.test.mjs
       - name: Install selected SDK
         env:
           SDK: ${{ matrix.sdk }}

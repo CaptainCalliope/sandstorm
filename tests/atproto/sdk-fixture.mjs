@@ -95,7 +95,11 @@ const implementations = {
       stateStore: makeStore(), sessionStore: makeStore(),
       requestLock: async (_key, fn) => fn(),
     });
-    return { authorize: () => client.authorize(did, { scope: "atproto" }), callback: params => client.callback(params) };
+    return { authorize: async () => {
+      const identity = await client.oauthResolver.resolveIdentity(handle);
+      assert.equal(identity.did, did);
+      return client.authorize(identity.did, { scope: "atproto" });
+    }, callback: params => client.callback(params) };
   },
   atcute: async fx => {
     const { OAuthClient } = await load("@atcute/oauth-node-client");
